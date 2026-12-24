@@ -6,7 +6,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [Unreleased]
+## [1.3.0] - 2026-12-24
+
+### Lưu ý khi nâng cấp
+
+- Không đổi API cũ; các prop mới đều tuỳ chọn.
+- Màn hình `<Report>` có thêm thẻ thứ 4 **"Tổng kết ngày"**, kể cả khi không dùng team.
+- Bảng lộ trình LiveMap hiện ít dòng "Mất GPS" hơn trước (xem mục Fixed).
+- Muốn dùng team: ứng dụng trên thiết bị phải gửi tên team trong `metadata` của điểm GPS, rồi khai báo `teamKey`. Không dùng team thì không cần làm gì, giao diện tự ẩn phần team.
+
+### Added (Team từ metadata)
+
+- **`teamKey`** (Provider + prop từng component) — key trong `metadata` của member dùng làm team. `MemberStatus.groupName` giờ mang tên team (trước đây luôn `null`). `useMembers` / `LiveMapController.getMembers` nhận thêm `teamKey`.
+
+### Added (LiveMap — lọc theo team)
+
+- **Dropdown lọc team trên sidebar** — chọn nhiều team, kèm số người, ô tìm khi nhiều team, nhóm "Chưa có team". Lọc áp lên marker, danh sách, `getMembers()` và nút Excel; kết hợp với lọc status (số đếm tính chéo). Dòng sidebar hiện tên team.
+- Props **`teamFilter`** (controlled), **`onTeamFilterChange`**, **`showTeamFilter`** (default `true`, chỉ hiện khi có dữ liệu team).
+- Ref **`setTeamFilter`**, **`getTeamFilter`**, **`getTeams`**; kiểu `TeamOption` được export.
+
+### Added (Báo cáo — Tổng kết ngày)
+
+- **`<DailyTeamReport />`** và thẻ thứ 4 **"Tổng kết ngày"** trong `<Report>` — mỗi nhân viên một dòng: giờ bắt đầu / kết thúc di chuyển, quãng đường, thời gian di chuyển / dừng / mất tín hiệu, số lần dừng, lần dừng lâu nhất, dấu hiệu cần chú ý (bắt đầu muộn, kết thúc sớm, dừng lâu, mất tín hiệu lâu, đi ít). Có số liệu gộp cả đội và theo team, lọc nhanh, bấm dòng xem các lần dừng, xuất Excel.
+- Tính hoàn toàn phía client từ lịch sử GPS (`DataSource=raw`, 4 request song song, giữ kết quả theo ngày). Ngưỡng chỉnh qua `rules` / `ReportProps.dailyRules`.
+- Hook **`useDailyTeamReport`**; hàm thuần **`summarizeDay`**, **`summarizeTotals`**, **`summarizeByTeam`**, **`resolveDailyRules`**, **`buildDailyWorkbook`** cùng các kiểu `DailyReportRules`, `DailyMemberSummary`, `DailyTotals`…
+
+### Fixed (LiveMap — bảng lộ trình)
+
+- **Lần dừng bị cắt vụn thành nhiều dòng "Mất GPS"** — khi đứng yên, thiết bị gửi điểm hơn 5 phút một lần, vượt ngưỡng 5 phút cũ. Ngưỡng mất tín hiệu của thanh thời gian và danh sách lộ trình nâng lên **10 phút**; khoảng trống từ 5 đến 10 phút giờ tính vào dừng / di chuyển.
 
 ---
 
