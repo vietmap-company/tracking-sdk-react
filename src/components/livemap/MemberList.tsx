@@ -1,13 +1,16 @@
 import * as React from 'react'
-import { FileSpreadsheet, PanelLeftClose, PanelLeftOpen, Search, SignalZero, Users } from 'lucide-react'
+import { ChevronDown, FileSpreadsheet, PanelLeftClose, PanelLeftOpen, Search, SignalZero, Users } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { useFleetwork } from '@/provider/FleetworkProvider'
 import { useMembers, type UseMembersOptions } from '@/hooks'
 import { downloadMembersWorkbook } from '@/controllers/livemap/export'
 import type { MemberStatus, MemberStatusKind } from '@/lib/types'
+import type { TeamOption } from './teams'
 
 const PAGE_SIZE = 50
 
@@ -105,6 +108,12 @@ const MemberListItem = React.memo(function MemberListItem({
             <span className="text-[10px] text-muted-foreground tabular-nums">{m.speed} km/h</span>
           )}
         </div>
+        {/* Dòng riêng: chung dòng với nhãn trạng thái + tốc độ thì không đủ chỗ */}
+        {m.groupName && (
+          <p className="mt-1 truncate text-[10px] leading-none text-muted-foreground" title={m.groupName}>
+            {m.groupName}
+          </p>
+        )}
         {m.lastAddress && (
           <p className="mt-0.5 truncate text-[11px] text-muted-foreground/70">{m.lastAddress}</p>
         )}
@@ -144,6 +153,126 @@ export interface MemberListProps extends UseMembersOptions {
   /** Bấm chip gọi hàm này với bộ lọc mới (mảng rỗng = bỏ lọc). Không truyền
    *  (chế độ controlled từ ngoài) thì chip chỉ hiển thị, không bấm được. */
   onStatusFilterChange?: (statuses: MemberStatusKind[]) => void
+  /** Hiện dropdown lọc team (chỉ khi `teams` có phần tử). Default `true`. */
+  showTeamFilter?: boolean
+  /** Các team cho dropdown kèm số đếm. `team: ""` = chưa có team. */
+  teams?: TeamOption[]
+  /** Bộ lọc team đang áp (rỗng = mọi team). */
+  teamFilter?: string[]
+  /** Chọn team gọi hàm này (mảng rỗng = bỏ lọc). Không truyền thì dropdown
+   *  chỉ hiển thị, không chọn được. */
+  onTeamFilterChange?: (teams: string[]) => void
+}
+
+/** Ô tìm trong dropdown chỉ hiện khi nhiều team hơn ngưỡng này. */
+const TEAM_SEARCH_MIN = 8
+
+/** Dropdown chọn nhiều team (dùng ở sidebar LiveMap và báo cáo ngày). */
+export function TeamFilter({
+  teams,
+  value,
+  onChange,
+  t,
+  className,
+}: {
+  teams: TeamOption[]
+  value?: string[]
+  onChange?: (teams: string[]) => void
+  t: (key: string) => string
+  /** Class thêm cho nút mở dropdown. */
+  className?: string
+}) {
+  const [query, setQuery] = React.useState('')
+  const selected = React.useMemo(() => new Set(value ?? []), [value])
+  const label = (team: string) => team || t('team.none')
+  const q = query.trim().toLowerCase()
+  const shown = q ? teams.filter((o) => label(o.team).toLowerCase().includes(q)) : teams
+  const summary =
+    selected.size === 0
+      ? t('team.all')
+      : selected.size === 1
+        ? label([...selected][0])
+        : t('team.selected').replace('{n}', String(selected.size))
+
+  const toggle = (team: string) => {
+    if (!onChange) return
+    onChange(
+      selected.has(team)
+        ? [...selected].filter((x) => x !== team)
+        : [...selected, team],
+    )
+  }
+
+  return (
+    <Popover onOpenChange={(open) => { if (!open) setQuery('') }}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            'mt-2 flex h-7 w-full items-center gap-1.5 rounded-lg border px-2 text-[11px] transition-colors',
+            selected.size
+              ? 'border-primary/40 bg-primary/5 text-primary'
+              : 'border-input bg-background text-muted-foreground hover:bg-muted',
+            className,
+          )}
+        >
+          <Users className="h-3 w-3 shrink-0" />
+          <span className="shrink-0 font-medium">{t('team.label')}:</span>
+          <span className="min-w-0 flex-1 truncate text-left text-foreground">{summary}</span>
+          <ChevronDown className="h-3 w-3 shrink-0" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[244px] p-0">
+        {teams.length > TEAM_SEARCH_MIN && (
+          <div className="border-b border-border/60 p-2">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('team.search')}
+              className="h-7 w-full rounded-md border border-input bg-background px-2 text-[12px] outline-none focus:ring-1 focus:ring-ring"
+            />
+          </div>
+        )}
+        <div className="max-h-64 overflow-y-auto py-1" style={{ scrollbarWidth: 'thin' }}>
+          {shown.length === 0 ? (
+            <p className="px-3 py-2 text-[12px] text-muted-foreground">{t('common.noData')}</p>
+          ) : (
+            shown.map((o) => (
+              <label
+                key={o.team || '__none__'}
+                className={cn(
+                  'flex items-center gap-2 px-3 py-1.5 text-[12px]',
+                  onChange ? 'cursor-pointer hover:bg-muted' : 'cursor-default',
+                )}
+              >
+                <Checkbox
+                  checked={selected.has(o.team)}
+                  disabled={!onChange}
+                  onCheckedChange={() => toggle(o.team)}
+                  className="h-3.5 w-3.5 [&_svg]:h-3 [&_svg]:w-3"
+                />
+                <span className={cn('min-w-0 flex-1 truncate', !o.team && 'italic text-muted-foreground')}>
+                  {label(o.team)}
+                </span>
+                <span className="tabular-nums text-[11px] text-muted-foreground">{o.count}</span>
+              </label>
+            ))
+          )}
+        </div>
+        {selected.size > 0 && onChange && (
+          <div className="border-t border-border/60 p-1.5">
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="w-full rounded-md px-2 py-1 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              {t('team.clear')}
+            </button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 function MemberListInner({
@@ -161,6 +290,10 @@ function MemberListInner({
   exportStatuses,
   showStatusFilter = true,
   onStatusFilterChange,
+  showTeamFilter = true,
+  teams,
+  teamFilter,
+  onTeamFilterChange,
   ...fetchOptions
 }: MemberListProps) {
   const { t } = useFleetwork()
@@ -326,6 +459,10 @@ function MemberListInner({
               )
             })}
           </div>
+        )}
+
+        {showTeamFilter && !!teams?.length && (
+          <TeamFilter teams={teams} value={teamFilter} onChange={onTeamFilterChange} t={t} />
         )}
       </div>
 

@@ -1,5 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { HistoryDataSource, HistoryRoute, HistoryTrackBy, MemberStatus, MemberStatusKind, TileType } from "@/lib/types";
+import type { TeamOption } from "./teams";
+
+export type { TeamOption } from "./teams";
 
 export type MapInstance = {
   flyTo: (opts: { center: [number, number]; zoom?: number }) => void;
@@ -146,6 +149,30 @@ export interface LiveMapProps {
    * prop `statusFilter` (controlled) chip chỉ hiển thị. Default `true`.
    */
   showStatusFilter?: boolean;
+  /**
+   * Key trong `metadata` của member dùng làm team (vd. `"teamName"`). Ghi đè
+   * `teamKey` của `<FleetworkProvider>`. Có key này thì `MemberStatus.groupName`
+   * mang tên team, dòng sidebar hiện tên team và sidebar có bộ lọc team.
+   * Member thiếu key rơi vào nhóm "Chưa có team" (giá trị `""` trong bộ lọc).
+   */
+  teamKey?: string;
+  /**
+   * Chỉ hiện member thuộc các team này (so với `groupName`; `""` = chưa có
+   * team). Rỗng / bỏ trống = mọi team. Controlled giống `statusFilter`: đang
+   * set thì thắng `ref.setTeamFilter`. Dropdown team vẫn bấm được nếu có
+   * `onTeamFilterChange` (cập nhật prop trong callback đó).
+   */
+  teamFilter?: string[];
+  /**
+   * Gọi khi người dùng đổi bộ lọc team trên sidebar (mảng rỗng = bỏ lọc).
+   * Chế độ uncontrolled (không truyền `teamFilter`) chỉ dùng để nghe.
+   */
+  onTeamFilterChange?: (teams: string[]) => void;
+  /**
+   * Hiện dropdown lọc team trên sidebar. Chỉ hiện khi có ít nhất một member có
+   * tên team (`groupName`); không dùng team thì tự ẩn. Default `true`.
+   */
+  showTeamFilter?: boolean;
   className?: string;
   style?: CSSProperties;
   /**
@@ -198,4 +225,17 @@ export interface LiveMapRef {
   setStatusFilter: (statuses?: MemberStatusKind[]) => void;
   /** The status filter currently in effect (prop or imperative). */
   getStatusFilter: () => MemberStatusKind[] | undefined;
+  /**
+   * Lọc map/list theo team (so với `groupName`; `""` = chưa có team). Mảng
+   * rỗng hoặc `undefined` = bỏ lọc. Bị bỏ qua khi đang dùng prop `teamFilter`
+   * (controlled).
+   */
+  setTeamFilter: (teams?: string[]) => void;
+  /** Bộ lọc team đang áp (prop hoặc imperative). */
+  getTeamFilter: () => string[] | undefined;
+  /**
+   * Danh sách team hiện có kèm số member (sau bộ lọc status) — dùng khi tự
+   * dựng UI lọc team bên ngoài với `showTeamFilter={false}`.
+   */
+  getTeams: () => TeamOption[];
 }

@@ -21,6 +21,11 @@ export interface GetMembersOptions extends WithClient {
    * server-side. An empty array is treated as "no filter" (all users).
    */
   userIds?: string[]
+  /**
+   * Key trong metadata dùng làm team của member → điền vào
+   * `MemberStatus.groupName`. Bỏ trống thì `groupName` là `null`.
+   */
+  teamKey?: string
 }
 
 function parseMeta(
@@ -64,7 +69,23 @@ function or(...values: (string | null | undefined)[]): string | undefined {
   return values.find((v) => v != null && v !== '') as string | undefined
 }
 
-function rowToMember(row: GpsUserRow, nameKey?: string): MemberStatus {
+/** Giá trị team của member từ metadata (đã trim). Rỗng / không có → `null`. */
+export function teamOf(
+  meta: Record<string, unknown> | undefined,
+  teamKey?: string,
+): string | null {
+  if (!teamKey || !meta) return null
+  const v = meta[teamKey]
+  if (v == null || typeof v === 'object') return null
+  const s = String(v).trim()
+  return s || null
+}
+
+function rowToMember(
+  row: GpsUserRow,
+  nameKey?: string,
+  teamKey?: string,
+): MemberStatus {
   const meta = parseMeta(row.lastLocation?.metadata)
   const uid = or(row.userId, row.deviceId, row.vehicleId) ?? row.id
   const name = nameKey ? (or(meta[nameKey]) ?? uid.slice(0, 30)) : uid
@@ -72,7 +93,7 @@ function rowToMember(row: GpsUserRow, nameKey?: string): MemberStatus {
     userId: uid,
     name,
     avatarUrl: meta.userAvatar ?? null,
-    groupName: null,
+    groupName: teamOf(meta, teamKey),
     ...resolveStatus(row.statusCode),
     lat: row.lastLocation?.lat ?? 0,
     lng: row.lastLocation?.lng ?? 0,
@@ -104,7 +125,9 @@ export async function getMembers(
   // ≤ 1000 ids (hoặc không lọc): 1 POST.
   if (!userIds || userIds.length <= MAX_USER_IDS) {
     const data = await fetchPage(userIds)
-    return data.users.map((row) => rowToMember(row, options.nameKey))
+    return data.users.map((row) =>
+      rowToMember(row, options.nameKey, options.teamKey),
+    )
   }
 
   // > 1000 ids: tách chunk ≤1000, gộp users (id rời nhau nên không trùng).
@@ -113,7 +136,7 @@ export async function getMembers(
   )
   return parts
     .flatMap((d) => d.users)
-    .map((row) => rowToMember(row, options.nameKey))
+    .map((row) => rowToMember(row, options.nameKey, options.teamKey))
 }
 
 export async function getMember(

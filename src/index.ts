@@ -31,7 +31,7 @@ export { MonthlyExpenses } from '@/components/dashboard/MonthlyExpenses'
 // Components — LiveMap
 export { LiveMap } from '@/components/livemap/MapView'
 export { MemberList } from '@/components/livemap/MemberList'
-export type { LiveMapProps, LiveMapRef, HistoryRouteColors, HistoryLoadEvent } from '@/components/livemap/types'
+export type { LiveMapProps, LiveMapRef, HistoryRouteColors, HistoryLoadEvent, TeamOption } from '@/components/livemap/types'
 export type { MapInstance } from '@/components/livemap/types'
 
 // Components — Report
@@ -44,6 +44,18 @@ export {
 } from '@/components/report/views'
 export type { ReportRangeState, ReportViewProps } from '@/components/report/views'
 export { ReportShell, PaginationBar, DateRangeBar } from '@/components/report/shared'
+export { DailyTeamReport, buildDailyWorkbook } from '@/components/report/DailyTeamReport'
+export type { DailyTeamReportProps, BuildDailyWorkbookOptions } from '@/components/report/DailyTeamReport'
+
+// Daily summary — hàm tính thuần, dùng khi tự dựng UI báo cáo ngày
+export {
+  summarizeDay, summarizeTotals, summarizeByTeam, resolveDailyRules,
+  DEFAULT_DAILY_RULES, DAILY_FLAGS,
+} from '@/lib/daily-summary'
+export type {
+  DailyReportRules, DailyDayStatus, DailyFlag, DailyStop, DailyDayMetrics,
+  DailyMemberSummary, DailyTotals,
+} from '@/lib/daily-summary'
 
 // Shared primitives
 export * from '@/components/shared'

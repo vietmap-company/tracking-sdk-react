@@ -46,16 +46,16 @@ export interface ReportViewProps {
   onUserClick?: (userId: string, userName: string) => void;
 }
 
-interface SortState {
+export interface SortState {
   key: string;
   desc: boolean;
 }
 
-function toggleSort(cur: SortState, key: string): SortState {
+export function toggleSort(cur: SortState, key: string): SortState {
   return cur.key === key ? { key, desc: !cur.desc } : { key, desc: false };
 }
 
-function SortableHead({
+export function SortableHead({
   label,
   sortKey,
   sort,
@@ -96,20 +96,20 @@ function SortableHead({
   );
 }
 
-const NUM = "text-right tabular-nums text-[13px] whitespace-nowrap";
-const TH =
+export const NUM = "text-right tabular-nums text-[13px] whitespace-nowrap";
+export const TH =
   "h-10 px-3 text-[11px] font-semibold text-muted-foreground text-left  align-middle whitespace-nowrap";
-const TH_EMP =
+export const TH_EMP =
   "h-10 px-3 text-[11px] font-semibold text-muted-foreground text-left  align-middle whitespace-nowrap min-w-[160px]";
-const TH_R =
+export const TH_R =
   "h-10 px-3 text-[11px] font-semibold text-muted-foreground text-right align-middle whitespace-nowrap";
-const IDX_H =
+export const IDX_H =
   "h-10 w-10 px-2 text-[11px] font-semibold text-muted-foreground text-center align-middle";
-const IDX_C = "w-10 text-center text-[11px] text-muted-foreground tabular-nums";
-const STRIPE = (i: number) => (i % 2 === 1 ? "bg-muted/20" : "");
+export const IDX_C = "w-10 text-center text-[11px] text-muted-foreground tabular-nums";
+export const STRIPE = (i: number) => (i % 2 === 1 ? "bg-muted/20" : "");
 
 /** Scroll wrapper — header sticky top, footer sticky bottom */
-function ScrollTable({ children }: { children: React.ReactNode }) {
+export function ScrollTable({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative overflow-auto max-h-[60vh]">
       <table className="w-full min-w-[720px] caption-bottom text-sm border-collapse">

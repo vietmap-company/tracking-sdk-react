@@ -34,6 +34,13 @@ export interface FleetworkConfig {
    * overrides (e.g. `<LiveMap memberNameKey="...">`) take precedence.
    */
   memberNameKey?: string
+  /**
+   * Key trong `metadata` của member dùng làm **team** (vd. `"teamName"`). Có
+   * key này thì `MemberStatus.groupName` lấy từ metadata, LiveMap hiện bộ lọc
+   * team và `DailyTeamReport` gom số liệu theo team. Component nào cũng có prop
+   * `teamKey` riêng để ghi đè.
+   */
+  teamKey?: string
 }
 
 export type MemberStatusKind = 'moving' | 'stopped' | 'signal_lost'
