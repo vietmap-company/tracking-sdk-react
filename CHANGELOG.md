@@ -22,7 +22,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added (LiveMap — lọc theo team)
 
-- **Dropdown lọc team trên sidebar** — chọn nhiều team, kèm số người, ô tìm khi nhiều team, nhóm "Chưa có team". Lọc áp lên marker, danh sách, `getMembers()` và nút Excel; kết hợp với lọc status (số đếm tính chéo). Dòng sidebar hiện tên team.
+- **Dropdown lọc team trên sidebar** — chọn nhiều team, kèm số người, ô tìm khi nhiều team, nhóm "Chưa có team". Lọc áp lên marker, danh sách, `getMembers()` và nút Excel; kết hợp với lọc status (số đếm tính chéo).
 - Props **`teamFilter`** (controlled), **`onTeamFilterChange`**, **`showTeamFilter`** (default `true`, chỉ hiện khi có dữ liệu team).
 - Ref **`setTeamFilter`**, **`getTeamFilter`**, **`getTeams`**; kiểu `TeamOption` được export.
 

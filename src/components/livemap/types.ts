@@ -152,7 +152,7 @@ export interface LiveMapProps {
   /**
    * Key trong `metadata` của member dùng làm team (vd. `"teamName"`). Ghi đè
    * `teamKey` của `<FleetworkProvider>`. Có key này thì `MemberStatus.groupName`
-   * mang tên team, dòng sidebar hiện tên team và sidebar có bộ lọc team.
+   * mang tên team và sidebar có bộ lọc team.
    * Member thiếu key rơi vào nhóm "Chưa có team" (giá trị `""` trong bộ lọc).
    */
   teamKey?: string;

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LiveMap } from "@/components/livemap/MapView";
 import type { LiveMapRef } from "@/components/livemap/types";
 import type { HistoryDataSource, MemberStatusKind } from "@/lib/types";
@@ -69,6 +69,25 @@ export function PageLiveMap({ teamKey, onTeamKeyChange }: TeamKeyProps) {
     setTeams([]); // team của key cũ không còn đúng với key mới
     onTeamKeyChange(key);
   };
+
+  // Đã có danh sách nhân viên nhưng không ai mang team: `getTeams()` rỗng.
+  // LiveMap không có callback khi tải xong danh sách, nên đọc lại mỗi giây.
+  const [noTeamData, setNoTeamData] = useState(false);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const map = mapRef.current;
+      setNoTeamData(!!map?.getMembers().length && !map.getTeams().length);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const teamHint = !teamKey
+    ? "Không dùng team"
+    : teams.length
+      ? `Đang lọc team: ${teams.map((x) => x || "Chưa có team").join(", ")}`
+      : noTeamData
+        ? `Không nhân viên nào có key "${teamKey}" trong metadata, nên ô chọn team đang ẩn`
+        : "Chưa lọc team";
 
   // Chuỗi "a, b, c" -> ["a","b","c"]. Rỗng -> undefined = hiện tất cả.
   const userIds = raw
@@ -189,11 +208,7 @@ export function PageLiveMap({ teamKey, onTeamKeyChange }: TeamKeyProps) {
         {/* Demo filter theo team — chọn team ở dropdown trên sidebar của LiveMap */}
         <div className="flex flex-wrap items-center gap-2">
           <TeamKeyField teamKey={teamKey} onTeamKeyChange={changeTeamKey} />
-          <span className="text-xs text-muted-foreground">
-            {teams.length
-              ? `Đang lọc team: ${teams.map((x) => x || "Chưa có team").join(", ")}`
-              : "Hiện mọi team"}
-          </span>
+          <span className="text-xs text-muted-foreground">{teamHint}</span>
           {teams.length > 0 && (
             <button
               type="button"
@@ -210,6 +225,7 @@ export function PageLiveMap({ teamKey, onTeamKeyChange }: TeamKeyProps) {
           ref={mapRef}
           apiKeyTilemap={VIETMAP_KEY}
           pollInterval={15_000}
+          maxUsers={10_000} // mặc định 3000, nhiều người hơn sẽ bị cắt bớt
           userIds={filter}
           dataSource={dataSource}
           showTransitionMarkers={showTransitions}

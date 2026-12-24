@@ -272,7 +272,7 @@ const mapRef = useRef<LiveMapRef>(null)
 | `clusterRadius`     | `number`                    | `50`            | Bán kính cluster (px)                      |
 | `clusterMaxZoom`    | `number`                    | `14`            | Mức zoom tắt cluster                       |
 | `memberNameKey`     | `string`                    | —               | Key trong `metadata` dùng làm tên hiển thị |
-| `teamKey`           | `string`                    | — (Provider)    | Key trong `metadata` dùng làm team → `groupName`, dropdown lọc team, tên team trên dòng sidebar |
+| `teamKey`           | `string`                    | — (Provider)    | Key trong `metadata` dùng làm team → `groupName`, dropdown lọc team |
 | `teamFilter`        | `string[]`                  | —               | Chỉ hiện member thuộc các team này (`""` = chưa có team). Controlled — thắng `ref.setTeamFilter` |
 | `onTeamFilterChange` | `(teams: string[]) => void` | —              | Người dùng đổi team trên dropdown (mảng rỗng = bỏ lọc). Dùng kèm `teamFilter` để dropdown vẫn bấm được ở chế độ controlled |
 | `showTeamFilter`    | `boolean`                   | `true`          | Hiện dropdown lọc team. Tự ẩn khi không member nào có tên team (`groupName`) |

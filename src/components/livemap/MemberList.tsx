@@ -108,12 +108,6 @@ const MemberListItem = React.memo(function MemberListItem({
             <span className="text-[10px] text-muted-foreground tabular-nums">{m.speed} km/h</span>
           )}
         </div>
-        {/* Dòng riêng: chung dòng với nhãn trạng thái + tốc độ thì không đủ chỗ */}
-        {m.groupName && (
-          <p className="mt-1 truncate text-[10px] leading-none text-muted-foreground" title={m.groupName}>
-            {m.groupName}
-          </p>
-        )}
         {m.lastAddress && (
           <p className="mt-0.5 truncate text-[11px] text-muted-foreground/70">{m.lastAddress}</p>
         )}
