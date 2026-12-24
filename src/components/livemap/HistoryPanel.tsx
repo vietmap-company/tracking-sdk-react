@@ -461,7 +461,7 @@ function warnMissingId(
  * **không set** `trackBy` (hoặc caller JS truyền giá trị bậy) mới đi theo chuỗi
  * ưu tiên `userId` > `vehicleId` > `deviceId` để luôn ra một id hợp lệ.
  */
-function historyTargetOf(
+export function historyTargetOf(
   ids: Pick<MemberStatus, "userId" | "deviceId" | "vehicleId">,
   trackBy?: HistoryTrackBy,
 ): HistoryTarget {

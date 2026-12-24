@@ -18,6 +18,7 @@ interface FleetworkContextValue {
   locale: Locale;
   theme?: ThemeConfig;
   memberNameKey?: string;
+  teamKey?: string;
   t: TFn;
   client: AxiosInstance;
   /**
@@ -63,6 +64,7 @@ export function FleetworkProvider({
   locale = "vi",
   theme,
   memberNameKey,
+  teamKey,
   children,
   onAuthError,
   disableAuthErrorOverlay = false,
@@ -85,6 +87,7 @@ export function FleetworkProvider({
     locale,
     theme,
     memberNameKey,
+    teamKey,
   };
   setGlobalClient(client, config);
 
@@ -95,10 +98,11 @@ export function FleetworkProvider({
       locale,
       theme,
       memberNameKey,
+      teamKey,
       t: createTranslator(locale),
       client,
     }),
-    [apiKey, resolvedBaseUrl, locale, theme, memberNameKey, client],
+    [apiKey, resolvedBaseUrl, locale, theme, memberNameKey, teamKey, client],
   );
 
   // Root element for portal targeting — set via ref callback below so portaled

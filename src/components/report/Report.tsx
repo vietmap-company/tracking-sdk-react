@@ -1,25 +1,29 @@
 import * as React from 'react'
-import { Activity, ChevronRight, Droplet, Route } from 'lucide-react'
+import { Activity, CalendarCheck, ChevronRight, Droplet, Route } from 'lucide-react'
 import { useFleetwork } from '@/provider/FleetworkProvider'
 import { cn, daysAgoMs } from '@/lib/utils'
 import {
   ActivityTimeReport, FuelDetailReport, FuelSummaryReport,
   TripDetailReport, TripSummaryReport, type ReportRangeState,
 } from './views'
+import { DailyTeamReport } from './DailyTeamReport'
+import type { DailyReportRules } from '@/lib/daily-summary'
 
-type ReportMode = 'home' | 'trip' | 'fuel' | 'activity'
+type ReportMode = 'home' | 'trip' | 'fuel' | 'activity' | 'daily'
 
 export interface ReportProps {
   from?: number
   to?: number
   /** Chỉ lấy các user này cho mọi báo cáo (API lọc server-side). Bỏ trống = tất cả. */
   userIds?: string[]
+  /** Ngưỡng đánh giá của báo cáo "Tổng kết ngày" (giờ bắt đầu muộn, dừng lâu…). */
+  dailyRules?: DailyReportRules
   className?: string
   style?: React.CSSProperties
   onError?: (error: Error) => void
 }
 
-export function Report({ from, to, userIds, className, style, onError }: ReportProps) {
+export function Report({ from, to, userIds, dailyRules, className, style, onError }: ReportProps) {
   const { t } = useFleetwork()
   const [mode, setMode] = React.useState<ReportMode>('home')
   const [range, setRange] = React.useState<ReportRangeState>({
@@ -72,6 +76,14 @@ export function Report({ from, to, userIds, className, style, onError }: ReportP
       </div>
     )
   }
+  if (mode === 'daily') {
+    return (
+      <DailyTeamReport
+        className={className} style={style}
+        userIds={userIds} rules={dailyRules} onBack={back} onError={onError}
+      />
+    )
+  }
   if (mode === 'activity') {
     return (
       <div className={cn('w-full', className)} style={style}>
@@ -90,8 +102,9 @@ export function Report({ from, to, userIds, className, style, onError }: ReportP
       </div>
 
       {/* Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
+          { mode: 'daily'    as ReportMode, icon: CalendarCheck, titleKey: 'reports.daily.title', subKey: 'reports.daily.subtitle', color: 'bg-sky-500' },
           { mode: 'trip'     as ReportMode, icon: Route,    titleKey: 'reports.trip.title',      subKey: 'reports.trip.subtitle',      color: 'bg-indigo-500' },
           { mode: 'fuel'     as ReportMode, icon: Droplet,  titleKey: 'reports.fuel.title',      subKey: 'reports.fuel.subtitle',      color: 'bg-emerald-500' },
           { mode: 'activity' as ReportMode, icon: Activity, titleKey: 'reports.activity.title',  subKey: 'reports.activity.subtitle',  color: 'bg-amber-500' },

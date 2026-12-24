@@ -55,6 +55,7 @@ export default function App() {
 | `locale`                  | `"vi" \| "en"`                  | `"vi"`                               | Ngôn ngữ giao diện                     |
 | `theme`                   | `ThemeConfig`                   | —                                    | Tuỳ chỉnh CSS variables (xem Theming)  |
 | `memberNameKey`           | `string`                        | —                                    | Key trong `metaData` của row dùng làm tên hiển thị (LiveMap + Dashboard MemberReport + Report tables) |
+| `teamKey`                 | `string`                        | —                                    | Key trong `metadata` của member dùng làm **team** — bật bộ lọc team trên LiveMap và nhóm theo team ở báo cáo "Tổng kết ngày" |
 | `onAuthError`             | `(event) => void`               | —                                    | Callback khi backend trả 401/403       |
 | `disableAuthErrorOverlay` | `boolean`                       | `false`                              | Tắt overlay mặc định                   |
 | `renderAuthError`         | `(event, dismiss) => ReactNode` | —                                    | Render overlay riêng                   |
@@ -80,6 +81,24 @@ Override per-component vẫn ưu tiên Provider:
 ```
 
 Fallback chain mỗi row: `resolveMemberName(metaData, key)` → `row.name` (nếu có) → `row.userId`. Helper export sẵn `resolveMemberName` cho consumer dùng ngoài (custom render, etc.).
+
+### Team từ `metadata` (teamKey)
+
+Backend chưa có khái niệm team. Cách làm không cần backend: app trên thiết bị gửi tên team trong `metadata` của mỗi điểm GPS (vd. `{"fullName": "...", "teamName": "Team HCM 1"}`), rồi khai báo key đó cho SDK. Với Flutter SDK, gắn bằng `setMetadata`.
+
+```tsx
+<FleetworkProvider apiKey="..." memberNameKey="fullName" teamKey="teamName">
+  <LiveMap apiKeyTilemap="..." />   {/* sidebar có dropdown lọc team */}
+  <Report />                        {/* "Tổng kết ngày" nhóm số liệu theo team */}
+</FleetworkProvider>
+```
+
+- `MemberStatus.groupName` mang tên team (đã trim). Member thiếu key rơi vào nhóm **"Chưa có team"** — giá trị `""` trong `teamFilter`.
+- Team lấy từ metadata **mới nhất** của member: đổi team trên app thì lần gửi GPS kế tiếp mới cập nhật.
+- Mỗi component có prop `teamKey` riêng để ghi đè Provider.
+- Không dùng team thì không cần làm gì: không member nào có tên team thì dropdown, cột và bảng team trên màn hình tự ẩn.
+
+> **Bảo mật:** lọc team chỉ là lọc hiển thị phía trình duyệt, **không phải phân quyền**. API key là của cả tenant, nên ai có key vẫn gọi được dữ liệu của mọi nhân viên. Cần giới hạn quản lý chỉ thấy team mình thì backend phải cấp key/token theo phạm vi, hoặc app host chỉ truyền `userIds` của team đó.
 
 ### Auth error handling (401 / 403)
 
@@ -197,6 +216,7 @@ Bản đồ fleet real-time dùng VietmapGL (CDN loader) với GPU-accelerated c
 - Lọc theo **status** (`moving` / `stopped` / `signal_lost`) — qua prop `statusFilter` hoặc gọi imperative `ref.setStatusFilter(...)`
 - **Tuỳ chỉnh màu tuyến lịch sử** — prop `routeColors?: { traveled?, remaining?, raw? }` (mặc định xanh `#3b82f6` / xám `#888888` / cam `#ff7f0e`); đổi giá trị khi đang xem sẽ vẽ lại ngay, giữ nguyên vị trí playback
 - **Lọc theo status ngay trên sidebar** — hàng chip 3 trạng thái kèm số đếm, bấm bật/tắt lọc (áp lên marker + danh sách + export); ẩn qua `showStatusFilter={false}`. Dùng chung bộ lọc với prop `statusFilter`/`ref.setStatusFilter` (controlled thì chip chỉ hiển thị)
+- **Lọc theo team** — có `teamKey` (Provider hoặc prop) và có member mang tên team thì sidebar có dropdown chọn nhiều team kèm số người, ô tìm khi nhiều team; lọc áp lên marker + danh sách + export. Ẩn qua `showTeamFilter={false}`. Xem [Team từ `metadata`](#team-từ-metadata-teamkey)
 - **Xuất Excel danh sách nhân viên** — nút Export trên sidebar (ẩn qua prop `showExport={false}`), 1 click xuất **đúng theo bộ lọc status đang áp** (không lọc = xuất hết). File 2 sheet ("Tổng quan" + "Chi tiết"), sinh **client-side không cần thư viện ngoài**
 
 ```tsx
@@ -242,7 +262,7 @@ const mapRef = useRef<LiveMapRef>(null)
 | `zoom`              | `number`                    | `11`            | Mức zoom ban đầu                           |
 | `defaultTile`       | `TileType`                  | `"terrain"`     | Loại tile mặc định                         |
 | `pollInterval`      | `number`                    | `10000`         | Chu kỳ refresh vị trí (ms)                 |
-| `maxUsers`          | `number`                    | `3000`          | Số nhân viên tối đa mỗi lần poll (chỉ áp dụng khi không lọc `userIds`) |
+| `maxUsers`          | `number`                    | `3000`          | Số nhân viên tối đa mỗi lần poll (chỉ áp dụng khi không lọc `userIds`). Đội đông hơn mức này thì tăng lên, nếu không bản đồ và bộ lọc team sẽ thiếu người |
 | `userIds`           | `string[]`                  | —               | Chỉ tải/hiển thị các user này. API lọc server-side; bỏ trống = tất cả |
 | `statusFilter`      | `MemberStatusKind[]`        | —               | Chỉ hiện member có các status này (`moving`/`stopped`/`signal_lost`). Bỏ trống = tất cả. Controlled — khi set sẽ thắng `setStatusFilter` của ref |
 | `dataSource`        | `HistoryDataSource \| null` | —               | Loại tuyến panel lịch sử yêu cầu (`raw`/`both`/`merged`); bỏ trống/`null` = để backend tự chọn. Xem [Controllers](#lịch-sử-hành-trình--datasource) |
@@ -252,6 +272,10 @@ const mapRef = useRef<LiveMapRef>(null)
 | `clusterRadius`     | `number`                    | `50`            | Bán kính cluster (px)                      |
 | `clusterMaxZoom`    | `number`                    | `14`            | Mức zoom tắt cluster                       |
 | `memberNameKey`     | `string`                    | —               | Key trong `metadata` dùng làm tên hiển thị |
+| `teamKey`           | `string`                    | — (Provider)    | Key trong `metadata` dùng làm team → `groupName`, dropdown lọc team, tên team trên dòng sidebar |
+| `teamFilter`        | `string[]`                  | —               | Chỉ hiện member thuộc các team này (`""` = chưa có team). Controlled — thắng `ref.setTeamFilter` |
+| `onTeamFilterChange` | `(teams: string[]) => void` | —              | Người dùng đổi team trên dropdown (mảng rỗng = bỏ lọc). Dùng kèm `teamFilter` để dropdown vẫn bấm được ở chế độ controlled |
+| `showTeamFilter`    | `boolean`                   | `true`          | Hiện dropdown lọc team. Tự ẩn khi không member nào có tên team (`groupName`) |
 | `members`           | `MemberStatus[]`            | —               | Override data (tắt API polling)            |
 | `showList`          | `boolean`                   | `true`          | Hiện sidebar nhân viên                     |
 | `onMarkerClick`     | `(m) => void \| boolean`    | —               | Return `false` để chặn popup mặc định      |
@@ -277,6 +301,9 @@ mapRef.current?.getMembers(); // MemberStatus[] (đã áp status filter)
 mapRef.current?.getMap(); // MapInstance
 mapRef.current?.setStatusFilter(["moving"]); // Lọc; [] hoặc undefined = xoá lọc
 mapRef.current?.getStatusFilter(); // MemberStatusKind[] | undefined
+mapRef.current?.setTeamFilter(["Team HCM 1"]); // Lọc team; [] hoặc undefined = xoá lọc
+mapRef.current?.getTeamFilter(); // string[] | undefined
+mapRef.current?.getTeams(); // [{ team: "Team HCM 1", count: 12 }, { team: "", count: 3 }]
 ```
 
 **Lọc theo nhóm user (`userIds`)**
@@ -304,6 +331,28 @@ mapRef.current?.setStatusFilter([])              // xoá lọc
 ```
 
 > Khi truyền prop `statusFilter`, nó **thắng** `setStatusFilter` của ref (controlled). Bỏ prop thì ref điều khiển (uncontrolled). Status hợp lệ: `"moving"`, `"stopped"`, `"signal_lost"`.
+
+**Lọc theo team**
+
+Cần `teamKey` (ở Provider hoặc prop) — xem [Team từ `metadata`](#team-từ-metadata-teamkey). Lọc áp lên marker, sidebar, `getMembers()` và nút Excel, kết hợp được với lọc status (số đếm trên chip status tính theo team đang chọn và ngược lại).
+
+```tsx
+// 1) Mặc định — dropdown trên sidebar, SDK tự giữ state
+<LiveMap apiKeyTilemap="..." teamKey="teamName" />
+
+// 2) Controlled — app giữ state (vd. đồng bộ lên URL)
+const [teams, setTeams] = useState<string[]>([])
+<LiveMap apiKeyTilemap="..." teamKey="teamName" teamFilter={teams} onTeamFilterChange={setTeams} />
+
+// 3) Khoá cứng một team, ẩn dropdown
+<LiveMap apiKeyTilemap="..." teamKey="teamName" teamFilter={["Team HCM 1"]} showTeamFilter={false} />
+
+// 4) Tự dựng UI lọc bên ngoài
+mapRef.current?.getTeams()                    // danh sách team + số người
+mapRef.current?.setTeamFilter(["Team HCM 1"]) // chỉ khi không dùng prop teamFilter
+```
+
+> `teamFilter` không có `onTeamFilterChange` thì dropdown chỉ hiển thị (giống chip status khi controlled).
 
 **Bảng lộ trình — tự mở, thay hành động "Xem lộ trình" & lấy dữ liệu**
 
@@ -358,10 +407,11 @@ Truyền `onViewHistory` thì hành động "Xem lộ trình" **do bạn quyết
 
 ### `<Report />`
 
-Hub báo cáo — màn hình chính với 3 thẻ, điều hướng vào từng loại.
+Hub báo cáo — màn hình chính với 4 thẻ, điều hướng vào từng loại.
 
 | Báo cáo       | Mô tả                                                                    |
 | ------------- | ------------------------------------------------------------------------ |
+| Tổng kết ngày | Mỗi nhân viên một dòng: giờ bắt đầu / kết thúc, quãng đường, dừng, mất tín hiệu, dấu hiệu cần chú ý — xem [`<DailyTeamReport />`](#dailyteamreport-) |
 | Hành trình    | Bảng tổng hợp per-user → click 1 user mở **chi tiết hành trình** của user đó |
 | Nhiên liệu    | Bảng tổng hợp per-user → click 1 user mở **chi tiết nhiên liệu** của user đó |
 | Giờ hoạt động | Số nhân viên hoạt động theo giờ                                          |
@@ -377,7 +427,7 @@ Tất cả bảng: header có thể sort, sticky header + sticky hàng tổng, s
 <Report from={from} to={to} userIds={["u1", "u2"]} />
 ```
 
-**`ReportProps`**: `from?`, `to?`, `userIds?`, `className?`, `style?`, `onError?`.
+**`ReportProps`**: `from?`, `to?`, `userIds?`, `dailyRules?` (ngưỡng của "Tổng kết ngày"), `className?`, `style?`, `onError?`.
 
 Dùng từng sub-report độc lập:
 
@@ -409,6 +459,85 @@ import {
 
 ---
 
+### `<DailyTeamReport />`
+
+Báo cáo **tổng kết ngày** cho quản lý xem và coaching: chọn ngày, xem cả đội đi làm thế nào. **Không cần API báo cáo riêng** — SDK lấy danh sách nhân viên rồi gọi lịch sử GPS từng người trong ngày (`gps-tracking/history`, `DataSource=raw`) và tự tính.
+
+Màn hình gồm:
+
+- **Thanh công cụ** — chọn ngày (‹ ngày trước / ngày sau ›), lọc team, **Tính lại**, **Xuất Excel**.
+- **5 ô số liệu** — số người có di chuyển / tổng, tổng quãng đường (+ trung bình mỗi người), thời gian di chuyển trung bình, giờ bắt đầu trung bình, số người **cần chú ý**.
+- **Theo team** (khi có ≥ 2 team) — số liệu gộp từng team; bấm một team để chỉ xem team đó.
+- **Lọc nhanh** — Tất cả · Cần chú ý · Không di chuyển · Không có dữ liệu.
+- **Bảng chi tiết** — mỗi người một dòng, sort được; bấm dòng để mở danh sách các lần dừng (giờ, thời lượng, toạ độ).
+
+```tsx
+import { DailyTeamReport } from "@vietmap/tracking-sdk-react"
+
+<FleetworkProvider apiKey="..." memberNameKey="fullName" teamKey="teamName">
+  <DailyTeamReport
+    rules={{ lateStartAfter: "08:30", longStopMinutes: 45 }}
+    onUserClick={(row) => navigate(`/livemap?user=${row.userId}&date=${row.date}`)}
+  />
+</FleetworkProvider>
+```
+
+**Cách tính mỗi dòng**
+
+| Cột | Cách tính |
+| --- | --- |
+| Trạng thái | **Có di chuyển** (có điểm tốc độ > 0) · **Không di chuyển** (có GPS nhưng đứng yên) · **Không có dữ liệu** (không có điểm GPS nào) · **Lỗi** (gọi API lỗi) |
+| Bắt đầu / Kết thúc | Điểm GPS đầu / cuối trong ngày có tốc độ > 0 |
+| Quãng đường, Di chuyển, Dừng, Mất tín hiệu | Lấy từ `routeSummary` của backend (giống bảng lộ trình LiveMap); thiếu thì tự tính từ điểm. Khoảng trống > 10 phút giữa hai điểm là mất tín hiệu, không cộng vào quãng đường |
+| Số lần dừng, Dừng lâu nhất | Chuỗi điểm tốc độ 0 liên tiếp, kéo tới lúc xe chạy lại; chỉ tính lần dừng **giữa** giờ bắt đầu và kết thúc (bỏ đoạn đỗ ở nhà) và dài từ `minStopMinutes` |
+| Cần chú ý | Các dấu hiệu theo `rules` bên dưới |
+
+**`rules` — ngưỡng đánh giá** (field nào bỏ trống dùng mặc định)
+
+| Field | Mặc định | Dấu hiệu |
+| --- | --- | --- |
+| `lateStartAfter` | `"09:00"` | **Bắt đầu muộn** — bắt đầu di chuyển sau giờ này (`null` = tắt) |
+| `earlyEndBefore` | `null` (tắt) | **Kết thúc sớm** — kết thúc di chuyển trước giờ này |
+| `longStopMinutes` | `60` | **Dừng lâu** — có lần dừng từ số phút này |
+| `longSignalLostMinutes` | `30` | **Mất tín hiệu lâu** — tổng mất tín hiệu từ số phút này |
+| `minDistanceKm` | `5` | **Đi ít** — có di chuyển nhưng tổng quãng đường dưới mức này (`0` = tắt) |
+| `minStopMinutes` | `5` | Lần dừng ngắn hơn không được tính (đèn đỏ, kẹt xe) |
+
+**Props**
+
+| Prop | Type | Mặc định | Mô tả |
+| --- | --- | --- | --- |
+| `date` / `defaultDate` / `onDateChange` | `number \| Date` / `(d: Date) => void` | hôm nay | Ngày đang xem — controlled qua `date`, hoặc chỉ đặt ngày mở đầu |
+| `userIds` | `string[]` | — | Chỉ tính các user này; user không có trong `gps-tracking/users` vẫn có dòng "Không có dữ liệu" |
+| `memberNameKey` / `teamKey` | `string` | Provider | Ghi đè key tên / team |
+| `teamFilter` / `onTeamFilterChange` / `showTeamFilter` | | | Giống LiveMap |
+| `rules` | `DailyReportRules` | xem trên | Ngưỡng đánh giá |
+| `concurrency` | `number` | `4` | Số request lịch sử chạy song song |
+| `maxMembers` | `number` | `300` | Tính tối đa bao nhiêu người — vượt thì báo và gợi ý chọn team |
+| `historyTrackBy` | `"user" \| "device" \| "vehicle"` | ưu tiên | Tra lịch sử theo id nào — giống LiveMap |
+| `onUserClick` | `(row) => void` | — | Có prop này thì mỗi dòng có nút **Xem lộ trình** |
+| `showExport` | `boolean` | `true` | Nút Xuất Excel |
+| `onBack`, `onError`, `className`, `style` | | | |
+
+**Excel** — các sheet: *Tổng quan* (số liệu gộp + ngưỡng đã dùng), *Theo team* (chỉ có khi có dữ liệu team), *Chi tiết* (mỗi người một dòng, thời lượng tính bằng phút), *Điểm dừng*. Dùng `buildDailyWorkbook(rows, { date, rules })` để tự xuất.
+
+> **Chi phí:** mỗi nhân viên tốn **một request lịch sử** mỗi ngày xem, chạy 4 request song song. Hợp với quy mô một team (vài chục tới vài trăm người); số liệu về tới đâu hiện tới đó, kết quả được giữ theo ngày nên đổi team hay quay lại ngày đã xem không gọi lại. Với cả nghìn người nên chọn team trước. Hôm nay chưa hết ngày nên số liệu tính tới lúc tải — bấm **Tính lại** để cập nhật.
+
+**Tự dựng UI** — dùng hook hoặc hàm tính thuần:
+
+```tsx
+const { rows, totals, teams, progress, isComputing, refetch } = useDailyTeamReport({
+  date: Date.now(), teamFilter: ["Team HCM 1"], rules: { lateStartAfter: "08:30" },
+})
+
+// Hoặc tự gọi API rồi tính
+import { LiveMapController, summarizeDay, summarizeTotals } from "@vietmap/tracking-sdk-react"
+const route = await LiveMapController.getHistoryComparison({ userId }, dayStart, dayEnd, { dataSource: "raw" })
+const metrics = summarizeDay(route.points, route.routeSummary, dayStart, { lateStartAfter: "08:30" })
+```
+
+---
+
 ## Hooks
 
 Tất cả hooks cần `FleetworkProvider` trong tree. Trả về `{ data, isLoading, isFetching, error, refetch }`.
@@ -428,7 +557,7 @@ const { data } = useFuelTracking({ from?, to?, groupBy?, userId?, userIds? })
 const { data } = useMonthlyExpenses({ from?, to?, currency?, userIds? })
 
 // LiveMap
-const { data } = useMembers({ pollInterval?, nameKey?, maxUsers?, userIds? })
+const { data } = useMembers({ pollInterval?, nameKey?, teamKey?, maxUsers?, userIds? })
 const { data } = useMember(userId)
 const { data } = useHistoryRoute({ userId, startTime, endTime })
 
@@ -439,6 +568,10 @@ const { data } = useTripDetailReport({ from, to, page?, pageSize?, sortBy?, sort
 const { data } = useFuelSummaryReport({ from, to, page?, pageSize?, sortBy?, sortDesc?, userId?, userIds? })
 const { data } = useFuelDetailReport({ from, to, page?, pageSize?, sortBy?, sortDesc?, userId? })
 const { data } = useActivityTimeReport({ from, to, page?, pageSize? })
+
+// Tổng kết ngày (tính phía client) — trả về shape riêng, không phải { data }
+const { rows, totals, teams, progress, truncated, isLoading, isComputing, error, refetch } =
+  useDailyTeamReport({ date?, userIds?, nameKey?, teamKey?, teamFilter?, rules?, concurrency?, maxMembers?, trackBy? })
 ```
 
 ---

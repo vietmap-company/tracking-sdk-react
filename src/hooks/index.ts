@@ -1,13 +1,21 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { DashboardController } from '@/controllers/DashboardController'
 import { LiveMapController } from '@/controllers/LiveMapController'
 import { ReportController } from '@/controllers/ReportController'
+import { cleanIds } from '@/controllers/shared'
+import { historyTargetOf } from '@/components/livemap/HistoryPanel'
+import { buildTeamOptions, filterByTeams, type TeamOption } from '@/components/livemap/teams'
+import {
+  emptyMemberSummary, endOfDayMs, resolveDailyRules, startOfDayMs,
+  summarizeDay, summarizeTotals,
+  type DailyMemberSummary, type DailyReportRules, type DailyTotals,
+} from '@/lib/daily-summary'
 import { startOfTodayMs, startOfYearMs, endOfYearMs, daysAgoMs, deepEqual } from '@/lib/utils'
 import { useOptionalFleetwork } from '@/provider/FleetworkProvider'
 import type {
   ActivityHeatmapData, ActivityTimeReportData, FuelDetailReportData,
   FuelGroupBy, FuelSummaryReportData, FuelTrackingData, GpsPoint,
-  HistoryTarget, MemberReportData, MemberStatus, MemberStatusKind,
+  HistoryTarget, HistoryTrackBy, MemberReportData, MemberStatus, MemberStatusKind,
   MonthlyExpensesData, SummaryCardsData, TripDetailReportData,
   TripSummaryReportData,
 } from '@/lib/types'
@@ -272,6 +280,8 @@ export function useMonthlyExpenses(options: UseMonthlyExpensesOptions = {}): Que
 
 export interface UseMembersOptions {
   nameKey?: string
+  /** Key metadata làm team → `MemberStatus.groupName`. */
+  teamKey?: string
   maxUsers?: number
   pollInterval?: number
   enabled?: boolean
@@ -279,14 +289,14 @@ export interface UseMembersOptions {
   userIds?: string[]
 }
 export function useMembers(options: UseMembersOptions = {}): QueryResult<MemberStatus[]> {
-  const { nameKey, maxUsers, userIds } = options
+  const { nameKey, teamKey, maxUsers, userIds } = options
   // Stable dep key so a fresh `userIds` array reference each render does not
   // re-trigger the fetch when the ids are unchanged.
   const userIdsKey = userIds?.join(',') ?? ''
   const client = useClient()
   return useFetch(
-    () => LiveMapController.getMembers({ nameKey, pageSize: maxUsers, userIds, client }),
-    [nameKey, maxUsers, userIdsKey, client],
+    () => LiveMapController.getMembers({ nameKey, teamKey, pageSize: maxUsers, userIds, client }),
+    [nameKey, teamKey, maxUsers, userIdsKey, client],
     options.enabled,
     options.pollInterval,
   )
@@ -438,4 +448,227 @@ export function useActivityTimeReport(options: UseActivityTimeReportOptions): Qu
     options.pollInterval,
     true, // skeletonOnRefetch — reload page/sort/filter shows skeleton like init
   )
+}
+
+// ─── Daily team report (tính phía client) ─────────────────────────────────────
+
+export interface UseDailyTeamReportOptions {
+  /** Ngày báo cáo — thời điểm bất kỳ trong ngày (ms hoặc Date). Mặc định hôm nay. */
+  date?: number | Date
+  /** Chỉ tính các user này. Bỏ trống = mọi user tenant thấy được. */
+  userIds?: string[]
+  /** Key metadata làm tên hiển thị. Mặc định lấy của Provider. */
+  nameKey?: string
+  /** Key metadata làm team. Mặc định lấy của Provider. */
+  teamKey?: string
+  /** Chỉ tính các team này (`""` = chưa có team). Rỗng = mọi team. */
+  teamFilter?: string[]
+  /** Ngưỡng đánh giá (giờ bắt đầu muộn, dừng lâu…). */
+  rules?: DailyReportRules
+  /** Số request lịch sử chạy song song. Mặc định 4. */
+  concurrency?: number
+  /** Tính tối đa bao nhiêu người (mỗi người một request lịch sử). Mặc định 300. */
+  maxMembers?: number
+  /** Tra lịch sử theo id nào của member — giống `LiveMap.historyTrackBy`. */
+  trackBy?: HistoryTrackBy
+  enabled?: boolean
+}
+
+export interface DailyTeamReportResult {
+  /** 00:00 giờ local của ngày báo cáo (ms). */
+  date: number
+  /** Một dòng mỗi nhân viên trong phạm vi (sau `teamFilter`, tối đa
+   *  `maxMembers`). Dòng chưa tính xong có `status: 'pending'`. */
+  rows: DailyMemberSummary[]
+  /** Số liệu gộp của `rows` (dòng `pending` chỉ đếm vào `pending`). */
+  totals: DailyTotals
+  /** Mọi team trong danh sách nhân viên (trước `teamFilter`) kèm số người. */
+  teams: TeamOption[]
+  progress: { done: number; total: number }
+  /** Số người bị bỏ qua vì vượt `maxMembers`. */
+  truncated: number
+  /** Đang tải danh sách nhân viên lần đầu. */
+  isLoading: boolean
+  /** Còn dòng đang tính. */
+  isComputing: boolean
+  /** Lỗi tải danh sách nhân viên. Lỗi lịch sử của từng người nằm ở dòng đó. */
+  error: Error | null
+  /** Bỏ kết quả đã tính của ngày đang xem và tính lại. */
+  refetch: () => void
+}
+
+const DAILY_DEFAULT_CONCURRENCY = 4
+const DAILY_DEFAULT_MAX_MEMBERS = 300
+/** Tải đủ danh sách nhân viên để không sót người của team nào; số người thực sự
+ *  được tính lịch sử vẫn do `maxMembers` giới hạn. */
+const DAILY_FETCH_MAX_USERS = 10_000
+
+function placeholderMember(userId: string): MemberStatus {
+  return {
+    userId,
+    name: userId,
+    groupName: null,
+    status: 'signal_lost',
+    statusLabel: '',
+    lat: 0,
+    lng: 0,
+  }
+}
+
+/**
+ * Tổng kết một ngày của cả đội, tính hoàn toàn phía client: lấy danh sách
+ * nhân viên (`gps-tracking/users`) rồi gọi lịch sử GPS từng người trong ngày
+ * (`gps-tracking/history`, `DataSource=raw`) với số request song song giới hạn,
+ * và tính số liệu bằng `summarizeDay`. Kết quả về tới đâu hiện tới đó.
+ *
+ * Mỗi người tốn một request, nên hợp với quy mô một team (vài chục tới vài
+ * trăm người). Kết quả được giữ theo ngày + người: đổi team hay quay lại ngày
+ * đã xem không phải gọi lại.
+ */
+export function useDailyTeamReport(
+  options: UseDailyTeamReportOptions = {},
+): DailyTeamReportResult {
+  const ctx = useOptionalFleetwork()
+  const client = ctx?.client
+  const nameKey = options.nameKey ?? ctx?.memberNameKey
+  const teamKey = options.teamKey ?? ctx?.teamKey
+  const enabled = options.enabled ?? true
+  const concurrency = Math.max(1, options.concurrency ?? DAILY_DEFAULT_CONCURRENCY)
+  const maxMembers = Math.max(1, options.maxMembers ?? DAILY_DEFAULT_MAX_MEMBERS)
+  const trackBy = options.trackBy
+  const today = useStableDefault(() => Date.now())
+  const dayStart = startOfDayMs(options.date ?? today)
+  const rulesKey = JSON.stringify(resolveDailyRules(options.rules))
+  const userIdsKey = options.userIds?.join(',') ?? ''
+  const teamFilterKey = options.teamFilter?.join('\u0001') ?? ''
+
+  const membersQ = useMembers({
+    nameKey,
+    teamKey,
+    userIds: options.userIds,
+    maxUsers: DAILY_FETCH_MAX_USERS,
+    enabled,
+  })
+
+  // User được yêu cầu (`userIds`) mà API không trả về (chưa từng gửi GPS) vẫn
+  // có một dòng để quản lý thấy họ không có dữ liệu.
+  const allMembers = useMemo(() => {
+    const list = membersQ.data ?? []
+    const ids = cleanIds(options.userIds)
+    if (!ids) return list
+    const have = new Set(list.map((m) => m.userId))
+    const missing = ids.filter((id) => !have.has(id)).map(placeholderMember)
+    return missing.length ? [...list, ...missing] : list
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [membersQ.data, userIdsKey])
+
+  const teams = useMemo(() => buildTeamOptions(allMembers), [allMembers])
+  const inTeam = useMemo(
+    () => filterByTeams(allMembers, options.teamFilter),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allMembers, teamFilterKey],
+  )
+  const scoped = useMemo(() => inTeam.slice(0, maxMembers), [inTeam, maxMembers])
+  const scopedKey = scoped.map((m) => m.userId).join(',')
+
+  const keyOf = useCallback(
+    (m: MemberStatus) => `${dayStart}|${trackBy ?? ''}|${rulesKey}|${m.userId}`,
+    [dayStart, trackBy, rulesKey],
+  )
+
+  const [results, setResults] = useState<Map<string, DailyMemberSummary>>(() => new Map())
+  const resultsRef = useRef(results)
+  resultsRef.current = results
+  const scopedRef = useRef(scoped)
+  scopedRef.current = scoped
+  const inflightRef = useRef(new Set<string>())
+  const [version, setVersion] = useState(0)
+
+  const membersReady = membersQ.data !== undefined
+  useEffect(() => {
+    if (!enabled || !membersReady) return
+    let cancelled = false
+    const rules = JSON.parse(rulesKey) as DailyReportRules
+    const dayEnd = endOfDayMs(dayStart)
+    const todo = scopedRef.current.filter((m) => {
+      const k = keyOf(m)
+      return !resultsRef.current.has(k) && !inflightRef.current.has(k)
+    })
+    let next = 0
+    // Hết lượt (đổi ngày/team/…) thì worker ngừng lấy việc mới; request đang
+    // chạy vẫn ghi kết quả vì khoá đã gồm ngày + người nên không lẫn.
+    const worker = async () => {
+      while (!cancelled && next < todo.length) {
+        const m = todo[next++]
+        const k = keyOf(m)
+        const base = {
+          userId: m.userId,
+          name: m.name,
+          team: m.groupName ?? null,
+          date: dayStart,
+          member: m,
+        }
+        inflightRef.current.add(k)
+        let row: DailyMemberSummary
+        try {
+          const route = await LiveMapController.getHistoryComparison(
+            historyTargetOf(m, trackBy),
+            dayStart,
+            dayEnd,
+            { dataSource: 'raw', client },
+          )
+          row = { ...base, ...summarizeDay(route.points, route.routeSummary, dayStart, rules) }
+        } catch (e) {
+          row = emptyMemberSummary(base, 'error', e instanceof Error ? e.message : String(e))
+        } finally {
+          inflightRef.current.delete(k)
+        }
+        setResults((prev) => new Map(prev).set(k, row))
+      }
+    }
+    for (let i = 0; i < Math.min(concurrency, todo.length); i++) void worker()
+    return () => {
+      cancelled = true
+    }
+  }, [enabled, membersReady, scopedKey, dayStart, rulesKey, trackBy, client, concurrency, version, keyOf])
+
+  const rows = useMemo(
+    () =>
+      scoped.map(
+        (m) =>
+          results.get(keyOf(m)) ??
+          emptyMemberSummary(
+            { userId: m.userId, name: m.name, team: m.groupName ?? null, date: dayStart, member: m },
+            'pending',
+          ),
+      ),
+    [scoped, results, keyOf, dayStart],
+  )
+  const totals = useMemo(() => summarizeTotals(rows), [rows])
+  const done = rows.length - totals.pending
+
+  const refetchMembers = membersQ.refetch
+  const refetch = useCallback(() => {
+    const prefix = `${dayStart}|`
+    setResults((prev) => {
+      const next = new Map<string, DailyMemberSummary>()
+      for (const [k, v] of prev) if (!k.startsWith(prefix)) next.set(k, v)
+      return next
+    })
+    refetchMembers()
+    setVersion((v) => v + 1)
+  }, [dayStart, refetchMembers])
+
+  return {
+    date: dayStart,
+    rows,
+    totals,
+    teams,
+    progress: { done, total: rows.length },
+    truncated: inTeam.length - scoped.length,
+    isLoading: membersQ.isLoading || (enabled && !membersReady && !membersQ.error),
+    isComputing: done < rows.length,
+    error: membersQ.error,
+    refetch,
+  }
 }

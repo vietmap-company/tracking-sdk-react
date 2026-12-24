@@ -17,6 +17,8 @@ import {
 import type { HistoryLoadEvent, LiveMapProps, LiveMapRef, MapInstance } from "./types";
 import type { GpsPoint, MemberStatus, MemberStatusKind, TileType } from "@/lib/types";
 import { MemberList, sortMembersForList } from "./MemberList";
+import { buildTeamOptions, filterByTeams } from "./teams";
+import { teamOf } from "@/controllers/livemap/members";
 import { TileSwitcher } from "./TileSwitcher";
 import { Legend } from "./Legend";
 import { DefaultPopup } from "./Marker";
@@ -72,6 +74,10 @@ export const LiveMap = React.forwardRef<LiveMapRef, LiveMapProps>(
       showList = true,
       showExport = true,
       showStatusFilter = true,
+      teamKey: teamKeyProp,
+      teamFilter: teamFilterProp,
+      onTeamFilterChange,
+      showTeamFilter = true,
       className,
       style,
       onMemberClick,
@@ -166,15 +172,25 @@ export const LiveMap = React.forwardRef<LiveMapRef, LiveMapProps>(
     // Per-component prop overrides Provider-level config.
     const ctx = useOptionalFleetwork();
     const memberNameKey = memberNameKeyProp ?? ctx?.memberNameKey;
+    const teamKey = teamKeyProp ?? ctx?.teamKey;
 
     const { data: apiMembers = [], isLoading: apiLoading } = useMembers({
       pollInterval,
       nameKey: memberNameKey,
+      teamKey,
       maxUsers,
       userIds,
       enabled: !membersProp,
     });
-    const baseMembers = membersProp ?? apiMembers;
+    // `members` do consumer tự truyền: member nào chưa có `groupName` thì lấy
+    // team từ metadata theo `teamKey`, để bộ lọc team chạy như dữ liệu từ API.
+    const baseMembers = React.useMemo(() => {
+      if (!membersProp) return apiMembers;
+      if (!teamKey) return membersProp;
+      return membersProp.map((m) =>
+        m.groupName != null ? m : { ...m, groupName: teamOf(m.metadata, teamKey) },
+      );
+    }, [membersProp, apiMembers, teamKey]);
     const isLoading = membersProp != null ? false : apiLoading;
 
     // Status filter — controlled by the `statusFilter` prop when provided,
@@ -189,11 +205,47 @@ export const LiveMap = React.forwardRef<LiveMapRef, LiveMapProps>(
     React.useEffect(() => {
       statusFilterRef.current = statusFilter;
     }, [statusFilter]);
-    const members = React.useMemo(() => {
+    // Team filter — cùng pattern với status: prop `teamFilter` (controlled)
+    // hoặc imperative qua ref / dropdown trên sidebar.
+    const [imperativeTeamFilter, setImperativeTeamFilter] =
+      React.useState<string[] | undefined>(undefined);
+    const teamFilter = teamFilterProp ?? imperativeTeamFilter;
+    const teamFilterRef = React.useRef(teamFilter);
+    React.useEffect(() => {
+      teamFilterRef.current = teamFilter;
+    }, [teamFilter]);
+    const onTeamFilterChangeRef = React.useRef(onTeamFilterChange);
+    React.useEffect(() => {
+      onTeamFilterChangeRef.current = onTeamFilterChange;
+    }, [onTeamFilterChange]);
+
+    // Lọc kiểu "faceted": số đếm của chip status tính sau bộ lọc team, số
+    // đếm của dropdown team tính sau bộ lọc status.
+    const statusScoped = React.useMemo(() => {
       if (!statusFilter || statusFilter.length === 0) return baseMembers;
       const allowed = new Set(statusFilter);
       return baseMembers.filter((m) => allowed.has(m.status));
     }, [baseMembers, statusFilter]);
+    const teamScoped = React.useMemo(
+      () => filterByTeams(baseMembers, teamFilter),
+      [baseMembers, teamFilter],
+    );
+    const members = React.useMemo(
+      () => filterByTeams(statusScoped, teamFilter),
+      [statusScoped, teamFilter],
+    );
+    // Không ai có tên team (không dùng team, hoặc `teamKey` không khớp metadata)
+    // thì ẩn bộ lọc. Đang lọc dở thì vẫn hiện để còn chỗ bỏ lọc.
+    const teamEnabled =
+      baseMembers.some((m) => !!m.groupName) || !!teamFilter?.length;
+    const teamOptions = React.useMemo(
+      () => (teamEnabled ? buildTeamOptions(baseMembers, statusScoped) : []),
+      [teamEnabled, baseMembers, statusScoped],
+    );
+    const teamOptionsRef = React.useRef(teamOptions);
+    React.useEffect(() => {
+      teamOptionsRef.current = teamOptions;
+    }, [teamOptions]);
 
     React.useEffect(() => {
       membersRef.current = members;
@@ -373,6 +425,15 @@ export const LiveMap = React.forwardRef<LiveMapRef, LiveMapProps>(
       (s: MemberStatusKind[]) =>
         setImperativeStatusFilter(s.length ? s : undefined),
       [],
+    );
+
+    const teamControlled = teamFilterProp != null;
+    const handleTeamFilterChange = React.useCallback(
+      (teams: string[]) => {
+        if (!teamControlled) setImperativeTeamFilter(teams.length ? teams : undefined);
+        onTeamFilterChangeRef.current?.(teams);
+      },
+      [teamControlled],
     );
 
     const collapseOnSelect =
@@ -801,6 +862,10 @@ export const LiveMap = React.forwardRef<LiveMapRef, LiveMapProps>(
         setStatusFilter: (statuses) =>
           setImperativeStatusFilter(statuses?.length ? statuses : undefined),
         getStatusFilter: () => statusFilterRef.current,
+        setTeamFilter: (teams) =>
+          setImperativeTeamFilter(teams?.length ? teams : undefined),
+        getTeamFilter: () => teamFilterRef.current,
+        getTeams: () => teamOptionsRef.current,
       }),
       [openPopup],
     );
@@ -829,13 +894,24 @@ export const LiveMap = React.forwardRef<LiveMapRef, LiveMapProps>(
             isLoading={isLoading}
             activeUserId={activeUserId}
             showExport={showExport}
-            exportAllMembers={baseMembers}
+            // Đã áp bộ lọc team (chưa áp status) — nguồn cho số đếm chip status
+            // và cho nút Excel (Excel tự áp tiếp bộ lọc status).
+            exportAllMembers={teamScoped}
             exportStatuses={statusFilter}
             showStatusFilter={showStatusFilter}
             // Controlled qua prop thì chip chỉ hiển thị; uncontrolled thì chip
             // điều khiển filter imperative (cùng state với ref.setStatusFilter).
             onStatusFilterChange={
               statusFilterProp == null ? handleStatusFilterChange : undefined
+            }
+            showTeamFilter={showTeamFilter && teamEnabled}
+            teams={teamOptions}
+            teamFilter={teamFilter}
+            // Controlled mà không có callback thì dropdown chỉ hiển thị.
+            onTeamFilterChange={
+              !teamControlled || onTeamFilterChange
+                ? handleTeamFilterChange
+                : undefined
             }
             collapseOnSelect={collapseOnSelect}
             onItemClick={handleItemClick}
