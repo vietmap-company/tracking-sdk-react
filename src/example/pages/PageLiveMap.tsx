@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { LiveMap } from "@/components/livemap/MapView";
 import type { LiveMapRef } from "@/components/livemap/types";
 import type { HistoryDataSource, MemberStatusKind } from "@/lib/types";
+import { TeamKeyField, type TeamKeyProps } from "@/example/TeamKeyField";
 
 const VIETMAP_KEY = import.meta.env.VITE_VIETMAP_KEY ?? "";
 
@@ -42,7 +43,7 @@ const DATA_SOURCES: {
   },
 ];
 
-export function PageLiveMap() {
+export function PageLiveMap({ teamKey, onTeamKeyChange }: TeamKeyProps) {
   const [raw, setRaw] = useState("");
   const [dataSource, setDataSource] = useState<HistoryDataSource | null>(null);
   const activeSource = DATA_SOURCES.find((d) => d.value === dataSource);
@@ -59,6 +60,14 @@ export function PageLiveMap() {
       mapRef.current?.setStatusFilter(next); // gọi filter trên LiveMap
       return next;
     });
+  };
+
+  // Filter theo team — controlled: trang giữ state, dropdown trên sidebar của
+  // LiveMap báo thay đổi qua `onTeamFilterChange`. `""` = nhóm "Chưa có team".
+  const [teams, setTeams] = useState<string[]>([]);
+  const changeTeamKey = (key: string) => {
+    setTeams([]); // team của key cũ không còn đúng với key mới
+    onTeamKeyChange(key);
   };
 
   // Chuỗi "a, b, c" -> ["a","b","c"]. Rỗng -> undefined = hiện tất cả.
@@ -176,6 +185,25 @@ export function PageLiveMap() {
             🔄 Marker chuyển tiếp
           </button>
         </div>
+
+        {/* Demo filter theo team — chọn team ở dropdown trên sidebar của LiveMap */}
+        <div className="flex flex-wrap items-center gap-2">
+          <TeamKeyField teamKey={teamKey} onTeamKeyChange={changeTeamKey} />
+          <span className="text-xs text-muted-foreground">
+            {teams.length
+              ? `Đang lọc team: ${teams.map((x) => x || "Chưa có team").join(", ")}`
+              : "Hiện mọi team"}
+          </span>
+          {teams.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setTeams([])}
+              className="text-xs px-2 py-1 rounded border border-border bg-muted hover:bg-muted/70"
+            >
+              Xoá lọc team
+            </button>
+          )}
+        </div>
       </div>
       <div className="flex-1 overflow-hidden p-2 sm:p-4 min-h-0">
         <LiveMap
@@ -185,6 +213,8 @@ export function PageLiveMap() {
           userIds={filter}
           dataSource={dataSource}
           showTransitionMarkers={showTransitions}
+          teamFilter={teams}
+          onTeamFilterChange={setTeams}
           height="100%"
           className="h-full"
           // memberNameKey="fullName"

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Report } from '@/components/report/Report'
+import { TeamKeyField, type TeamKeyProps } from '@/example/TeamKeyField'
 
 // Vài userId có thật để bấm thử nhanh.
 const SAMPLE_IDS = ['kpg-fix', 'kpg-fix-test']
 
-export function PageReport() {
+export function PageReport({ teamKey, onTeamKeyChange }: TeamKeyProps) {
   const [raw, setRaw] = useState('')
 
   // Mặc định báo cáo cho đúng 1 ngày hôm nay (00:00:00 → 23:59:59.999).
@@ -47,6 +48,9 @@ export function PageReport() {
             {filter ? `Đang lọc ${filter.length} user` : 'Đang hiện tất cả'}
           </span>
         </div>
+
+        {/* Team dùng cho thẻ "Tổng kết ngày" (lọc team, bảng Theo team) */}
+        <TeamKeyField teamKey={teamKey} onTeamKeyChange={onTeamKeyChange} />
 
         <Report from={today.from} to={today.to} userIds={filter} />
       </div>
