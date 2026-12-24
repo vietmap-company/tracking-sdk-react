@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Không đổi API cũ; các prop mới đều tuỳ chọn.
 - Màn hình `<Report>` có thêm thẻ thứ 4 **"Tổng kết ngày"**, kể cả khi không dùng team.
 - Bảng lộ trình LiveMap hiện ít dòng "Mất GPS" hơn trước (xem mục Fixed).
+- Dự án TypeScript: kiểu của SDK giờ được kiểm tra thật, nên `tsc` có thể báo những lỗi trước đây bị ẩn trong code gọi SDK.
 - Muốn dùng team: ứng dụng trên thiết bị phải gửi tên team trong `metadata` của điểm GPS, rồi khai báo `teamKey`. Không dùng team thì không cần làm gì, giao diện tự ẩn phần team.
 
 ### Added (Team từ metadata)
@@ -34,6 +35,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed (LiveMap — bảng lộ trình)
 
 - **Lần dừng bị cắt vụn thành nhiều dòng "Mất GPS"** — khi đứng yên, thiết bị gửi điểm hơn 5 phút một lần, vượt ngưỡng 5 phút cũ. Ngưỡng mất tín hiệu của thanh thời gian và danh sách lộ trình nâng lên **10 phút**; khoảng trống từ 5 đến 10 phút giờ tính vào dừng / di chuyển.
+
+### Fixed (TypeScript)
+
+- **File kiểu `.d.ts` trỏ sai đường dẫn** — từ các bản trước, nhiều kiểu (`MemberStatus`, `GpsPoint`…) không import được và props của component bị coi là `any`. Giờ kiểu đầy đủ.
 
 ---
 

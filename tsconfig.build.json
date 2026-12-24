@@ -16,6 +16,7 @@
     "allowSyntheticDefaultImports": true,
     "verbatimModuleSyntax": false,
     "noEmit": false,
+    "rootDir": ".",
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
